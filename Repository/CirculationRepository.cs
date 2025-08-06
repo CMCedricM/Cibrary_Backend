@@ -84,9 +84,11 @@ public class CirculationRepository
 
         checkOutData.Status = BookStatus.checked_out;
 
-        var bookCopyUpdate = await _booksCopyContext.BookCopy.FirstOrDefaultAsync(p => p.ID == checkOutData.BookCopyId);
+        var bookCopyUpdate = await _booksCopyContext.BookCopy.Include(b => b.Book).FirstOrDefaultAsync(p => p.ID == checkOutData.BookCopyId);
         if (bookCopyUpdate != null)
         {
+            // Decrement the availability count
+            bookCopyUpdate.Book.AvailabilityCnt = bookCopyUpdate.Book.AvailabilityCnt - 1;
             bookCopyUpdate.Status = BookStatus.checked_out;
             await _booksCopyContext.SaveChangesAsync();
         }
@@ -116,7 +118,17 @@ public class CirculationRepository
 
         // Also write to the book copy database
         bookCopy.Status = BookStatus.returned;
+        // Also update the count of the book available count
+        // We should add a check to see to ensure we dont exceed the amount of books we originally had
+        int count = bookCopy.Book.AvailabilityCnt;
+        if (count + 1 > bookCopy.Book.TotalCnt)
+        {
+            throw new NotAllowed("Attempting to add an additional book to the database through disallowed methods!", "");
+        }
+        bookCopy.Book.AvailabilityCnt = bookCopy.Book.AvailabilityCnt + 1;
         await _booksCopyContext.SaveChangesAsync();
+
+
 
         // Return the reciept
         CheckInResponse res = new()
